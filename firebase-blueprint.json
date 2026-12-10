@@ -1,0 +1,293 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "Customer perfume order submitted through the GyC storefront.",
+      "type": "object",
+      "properties": {
+        "orderCode": {
+          "type": "string",
+          "description": "Human-readable order reference code.",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^GYC-[A-Z0-9]{4,10}$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID if placed by a signed-in customer.",
+          "maxLength": 128
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Full name of the customer.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Customer phone or WhatsApp number (8 to 15 digits).",
+          "minLength": 8,
+          "maxLength": 30,
+          "pattern": "^[+]?[0-9\\s\\-().]{8,30}$"
+        },
+        "customerEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Customer email address (optional empty string if omitted).",
+          "maxLength": 120
+        },
+        "shippingAddress": {
+          "type": "string",
+          "description": "Delivery street address.",
+          "minLength": 5,
+          "maxLength": 250
+        },
+        "city": {
+          "type": "string",
+          "description": "Delivery city or municipality.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["contra_entrega", "transferencia", "whatsapp"],
+          "description": "Selected payment preference."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional delivery or gift instructions.",
+          "maxLength": 500
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of perfume line items (1 to 10 items)."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Sum of line item prices before shipping."
+        },
+        "shippingCost": {
+          "type": "number",
+          "description": "Shipping cost in USD."
+        },
+        "total": {
+          "type": "number",
+          "description": "Final order total in USD."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendiente", "confirmado", "enviado", "entregado", "cancelado"],
+          "description": "Order fulfillment status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of order creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last order update."
+        }
+      },
+      "required": [
+        "orderCode",
+        "customerName",
+        "customerPhone",
+        "customerEmail",
+        "shippingAddress",
+        "city",
+        "paymentMethod",
+        "notes",
+        "items",
+        "subtotal",
+        "shippingCost",
+        "total",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Contact message or personalized perfume consultation request.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "contactInfo": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["nuevo", "respondido"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "contactInfo",
+        "subject",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomerUserProfile": {
+      "title": "CustomerUserProfile",
+      "description": "Private customer profile stored for registered accounts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "shippingAddress": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "preferredFamily": {
+          "type": "string",
+          "enum": ["Oud", "Ámbar y Especias", "Rosa de Taif", "Almizcle"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "phone",
+        "email",
+        "shippingAddress",
+        "city",
+        "preferredFamily",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminProfile": {
+      "title": "AdminProfile",
+      "description": "Exclusive owner admin record in Firestore keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner"]
+        },
+        "exclusiveAccess": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "exclusiveAccess", "createdAt", "updatedAt"]
+    },
+    "StoreConfig": {
+      "title": "StoreConfig",
+      "description": "Non-PII store shipping and delivery announcement configuration managed by the owner.",
+      "type": "object",
+      "properties": {
+        "freeShippingThreshold": {
+          "type": "number"
+        },
+        "standardShippingCost": {
+          "type": "number"
+        },
+        "deliveryNotice": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "freeShippingThreshold",
+        "standardShippingCost",
+        "deliveryNotice",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer perfume orders. Creatable by shoppers; readable by the order's authenticated owner or the verified GyC owner; updatable/deletable only by the verified GyC owner."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Customer contact inquiries. Publicly creatable with strict schema validation; readable, updatable, and deletable only by the verified GyC owner."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/CustomerUserProfile" },
+      "description": "Private customer profile records readable and writable only by the owning verified user (or readable by the GyC owner)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminProfile" },
+      "description": "Exclusive owner registry in Firestore ensuring only gabrieljiron22@gmail.com holds admin access."
+    },
+    "/adminSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreConfig" },
+      "description": "Storefront shipping and delivery settings editable only by the verified GyC owner."
+    }
+  }
+}

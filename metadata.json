@@ -1,0 +1,6 @@
+{
+  "name": "GyC Perfumes",
+  "description": "Casa de perfumería árabe GyC. Explora fragancias orientales con oud, ámbar, rosa de Taif y almizcle, realiza pedidos en línea y gestiona órdenes de forma privada.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,270 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedOwnerEmail() {
+      return isVerifiedUser() && request.auth.token.email == 'gabrieljiron22@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedOwnerEmail() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email == 'gabrieljiron22@gmail.com' &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'owner' &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.exclusiveAccess == true
+      );
+    }
+
+    // --- Order Validation Blueprints ---
+    function isValidOrderItem(item) {
+      return item is map &&
+        item.keys().hasAll(['perfumeId', 'name', 'volume', 'quantity', 'unitPrice']) &&
+        item.keys().hasOnly(['perfumeId', 'name', 'volume', 'quantity', 'unitPrice']) &&
+        item.perfumeId is string && item.perfumeId.size() >= 1 && item.perfumeId.size() <= 60 &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 80 &&
+        item.volume is string && item.volume.size() >= 1 && item.volume.size() <= 20 &&
+        item.quantity is int && item.quantity >= 1 && item.quantity <= 20 &&
+        item.unitPrice is number && item.unitPrice > 0 && item.unitPrice <= 10000;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderCode', 'customerName', 'customerPhone', 'customerEmail',
+          'shippingAddress', 'city', 'paymentMethod', 'notes',
+          'items', 'subtotal', 'shippingCost', 'total', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderCode', 'userId', 'customerName', 'customerPhone', 'customerEmail',
+          'shippingAddress', 'city', 'paymentMethod', 'notes',
+          'items', 'subtotal', 'shippingCost', 'total', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.orderCode is string && data.orderCode.size() >= 6 && data.orderCode.size() <= 16 &&
+        data.orderCode.matches('^GYC-[A-Z0-9]{4,10}$') &&
+        (!('userId' in data) || (data.userId is string && data.userId.size() <= 128)) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 8 && data.customerPhone.size() <= 30 &&
+        data.customerPhone.matches('^[+]?[0-9\\s\\-().]{8,30}$') &&
+        data.customerEmail is string && data.customerEmail.size() <= 120 &&
+        (data.customerEmail == '' || data.customerEmail.matches('^[^\\s@]+@[^\\s@]+\\.[a-zA-Z]{2,}$')) &&
+        data.shippingAddress is string && data.shippingAddress.size() >= 5 && data.shippingAddress.size() <= 250 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.paymentMethod in ['contra_entrega', 'transferencia', 'whatsapp'] &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 10 &&
+        isValidOrderItem(data.items[0]) &&
+        data.subtotal is number && data.subtotal > 0 && data.subtotal <= 50000 &&
+        data.shippingCost is number && data.shippingCost >= 0 && data.shippingCost <= 1000 &&
+        data.total is number && data.total > 0 && data.total <= 51000 &&
+        data.status in ['pendiente', 'confirmado', 'enviado', 'entregado', 'cancelado'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Inquiry Validation Blueprints ---
+    function isValidInquiry(data) {
+      return data.keys().hasAll(['name', 'contactInfo', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'contactInfo', 'subject', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.contactInfo is string && data.contactInfo.size() >= 6 && data.contactInfo.size() <= 120 &&
+        data.contactInfo.matches('^([^\\s@]+@[^\\s@]+\\.[a-zA-Z]{2,}|[+]?[0-9\\s\\-().]{8,30})$') &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 1000 &&
+        data.status in ['nuevo', 'respondido'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Customer User Profile Validation Blueprint (PII Isolated, Zero Admin Fields) ---
+    function isValidCustomerProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'phone', 'email', 'shippingAddress', 'city',
+          'preferredFamily', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'phone', 'email', 'shippingAddress', 'city',
+          'preferredFamily', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == uid &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        (data.phone == '' || data.phone.matches('^[+]?[0-9\\s\\-().]{8,30}$')) &&
+        data.email is string && data.email.size() <= 120 &&
+        data.email.matches('^[^\\s@]+@[^\\s@]+\\.[a-zA-Z]{2,}$') &&
+        data.shippingAddress is string && data.shippingAddress.size() <= 250 &&
+        data.city is string && data.city.size() <= 80 &&
+        data.preferredFamily in ['Oud', 'Ámbar y Especias', 'Rosa de Taif', 'Almizcle'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Admin Profile Validation Blueprint ---
+    function isValidAdminProfile(data) {
+      return data.keys().hasAll(['email', 'role', 'exclusiveAccess', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'role', 'exclusiveAccess', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() <= 120 &&
+        data.email == 'gabrieljiron22@gmail.com' &&
+        data.role == 'owner' &&
+        data.exclusiveAccess == true &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Store Config Validation Blueprint ---
+    function isValidStoreConfig(data) {
+      return data.keys().hasAll(['freeShippingThreshold', 'standardShippingCost', 'deliveryNotice', 'updatedAt']) &&
+        data.keys().hasOnly(['freeShippingThreshold', 'standardShippingCost', 'deliveryNotice', 'updatedAt']) &&
+        data.freeShippingThreshold is number && data.freeShippingThreshold >= 0 && data.freeShippingThreshold <= 5000 &&
+        data.standardShippingCost is number && data.standardShippingCost >= 0 && data.standardShippingCost <= 500 &&
+        data.deliveryNotice is string && data.deliveryNotice.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Orders Collection ---
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid)) &&
+        incoming().status == 'pendiente' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(orderId) &&
+        isAdmin() &&
+        isValidOrder(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().orderCode == existing().orderCode &&
+        (!('userId' in existing()) || incoming().userId == existing().userId) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // --- Inquiries Collection ---
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        incoming().status == 'nuevo' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(inquiryId) &&
+        isAdmin() &&
+        isValidInquiry(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // --- Customer Users Collection (Private Per-User Profile, Strict PII Isolation) ---
+    match /users/{uid} {
+      allow get: if isValidId(uid) && ((isSignedIn() && request.auth.uid == uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid) &&
+        isVerifiedUser() &&
+        request.auth.uid == uid &&
+        isValidCustomerProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(uid) &&
+        isVerifiedUser() &&
+        request.auth.uid == uid &&
+        isValidCustomerProfile(incoming(), uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'phone', 'email', 'shippingAddress', 'city', 'preferredFamily', 'updatedAt'
+        ]) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // --- Admins Collection (Exclusive Owner Database Record) ---
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid) &&
+        isVerifiedOwnerEmail() &&
+        request.auth.uid == uid &&
+        isValidAdminProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(uid) &&
+        isVerifiedOwnerEmail() &&
+        request.auth.uid == uid &&
+        isValidAdminProfile(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // --- Store Config Collection (Non-PII Shipping & Delivery Banner) ---
+    match /adminSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'store_config';
+      allow list: if false;
+
+      allow create: if isValidId(settingId) &&
+        settingId == 'store_config' &&
+        isAdmin() &&
+        isValidStoreConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(settingId) &&
+        settingId == 'store_config' &&
+        isAdmin() &&
+        isValidStoreConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'freeShippingThreshold', 'standardShippingCost', 'deliveryNotice', 'updatedAt'
+        ]) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+  }
+}
